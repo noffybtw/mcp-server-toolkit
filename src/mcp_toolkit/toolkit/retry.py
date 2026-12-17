@@ -86,21 +86,25 @@ def parse_retry_after(value: str | None) -> float | None:
 
 
 async def call_with_retry[T](
-    fn: Callable[[], Awaitable[T]],
+    fn: Callable[[float], Awaitable[T]],
     *,
     policy: RetryPolicy,
     clock: Clock,
     rng: random.Random,
     what: str = "The upstream service",
 ) -> T:
-    """Run `fn`; retry on `Retryable` within the policy; give up with a `RetryLater` error."""
+    """Run `fn(budget_s)`; retry on `Retryable` within the policy; give up with `RetryLater`.
+
+    `budget_s` is the time left until the deadline: `fn` must not take longer (the Todoist client
+    cuts its request timeout to it), so the deadline bounds the whole call, waits included.
+    """
     deadline = clock.now() + policy.deadline_s
     attempt = 0
     last: Retryable | None = None
     while attempt < policy.max_attempts:
         attempt += 1
         try:
-            return await fn()
+            return await fn(deadline - clock.now())
         except Retryable as exc:
             last = exc
         if attempt >= policy.max_attempts:

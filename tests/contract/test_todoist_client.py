@@ -126,6 +126,87 @@ def test_connection_errors_are_retried_then_reported_as_retry_later(api):
 
 
 @pytest.mark.parametrize(
+    ("tool", "args", "method", "url", "failure"),
+    [
+        ("create_task", {"content": "Pay the rent"}, "POST", API, httpx.ReadTimeout("slow")),
+        ("create_task", {"content": "Pay the rent"}, "POST", API, httpx.Response(502)),
+        (
+            "close_task",
+            {"task_id": TASK["id"]},
+            "POST",
+            f"{TASK_URL}/close",
+            httpx.ReadTimeout("x"),
+        ),
+        (
+            "delete_task",
+            {"task_id": TASK["id"], "confirm": True},
+            "DELETE",
+            TASK_URL,
+            httpx.Response(503),
+        ),
+    ],
+    ids=["create-read-timeout", "create-502", "close-read-timeout", "delete-503"],
+)
+def test_a_write_that_may_have_been_applied_is_sent_once(tool, args, method, url, failure, api):
+    route = api.route(method=method, url=url).mock(
+        side_effect=[failure, httpx.Response(200, json=TASK)]
+    )
+    err = body(call(server(), tool, args))["error"]
+    assert route.call_count == 1 and err["code"] == "outcome_unknown"
+    assert "may have been applied" in err["message"] and "before calling again" in err["message"]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.ConnectError("refused"), httpx.ConnectTimeout("slow connect"), httpx.Response(429)],
+    ids=["connect-error", "connect-timeout", "429"],
+)
+def test_a_write_that_was_not_applied_is_retried(failure, api):
+    route = api.post(API).mock(side_effect=[failure, httpx.Response(200, json=TASK)])
+    result = call(server(), "create_task", {"content": "Pay the rent"})
+    assert not result.is_error and route.call_count == 2
+
+
+def test_a_read_is_still_retried_after_a_read_timeout(api):
+    route = api.get(TASK_URL).mock(
+        side_effect=[httpx.ReadTimeout("slow"), httpx.Response(200, json=TASK)]
+    )
+    assert not call(server(), "get_task", {"task_id": TASK["id"]}).is_error
+    assert route.call_count == 2
+
+
+def test_each_attempt_timeout_is_cut_to_the_time_left(api):
+    clock = FakeClock()
+
+    def slow(request):
+        clock.t += request.extensions["timeout"]["read"]  # the attempt uses all of its timeout
+        raise httpx.ReadTimeout("slow")
+
+    route = api.get(API).mock(side_effect=slow)
+    assert error_code(call(server(clock), "list_tasks", {})) == "retry_later"
+    timeouts = [c.request.extensions["timeout"]["read"] for c in route.calls]
+    assert timeouts[0] == 15.0 and len(timeouts) == 2 and timeouts[1] < 5.0
+    assert clock.now() <= RetryPolicy().deadline_s + 1e-9  # float sum of the waits
+
+
+@pytest.mark.parametrize("tool", ["get_task", "close_task", "delete_task"])
+def test_an_id_with_a_trailing_newline_is_refused_before_any_request(tool, api):
+    route = api.route()
+    result = call(
+        server(),
+        tool,
+        {"task_id": "abc\n", "confirm": True} if tool == "delete_task" else {"task_id": "abc\n"},
+    )
+    assert error_code(result) == "invalid_arguments" and not route.called
+
+
+def test_an_error_tag_with_a_trailing_newline_is_not_echoed(api):
+    api.get(TASK_URL).mock(return_value=httpx.Response(404, json={"error_tag": "NOT_FOUND\n"}))
+    err = body(call(server(), "get_task", {"task_id": TASK["id"]}))["error"]
+    assert err["code"] == "not_found" and "NOT_FOUND" not in err["message"]
+
+
+@pytest.mark.parametrize(
     ("status", "code"),
     [
         (400, "upstream_rejected"),

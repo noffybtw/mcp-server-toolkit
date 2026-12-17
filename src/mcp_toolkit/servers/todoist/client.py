@@ -2,8 +2,11 @@
 
 Endpoints: GET /api/v1/tasks (cursor pagination), GET /api/v1/tasks/{id}, POST /api/v1/tasks,
 POST /api/v1/tasks/{id}/close, DELETE /api/v1/tasks/{id}. Auth: `Authorization: Bearer <token>`.
-Retries 429, 5xx, timeouts and connection errors within the retry policy. Error texts are built
-from status codes only; an upstream body is never copied into them.
+GET is retried on 429, 5xx, timeouts and connection errors within the retry policy. POST and
+DELETE are retried only on 429 and on errors before the request was sent (connect errors and
+connect timeouts): after a read timeout or a 5xx the call may have been applied, and sending it
+again could create a second task or close a recurring task twice. Error texts are built from status
+codes only; an upstream body is never copied into them.
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ import random
 import re
 from typing import Any
 
+import anyio
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -60,9 +64,17 @@ def check_task_id(task_id: str) -> str:
             "That id is a client-side placeholder (tmp- prefix) that has not synced yet; "
             "use the id Todoist assigned.",
         )
-    if not TASK_ID.match(task_id):
+    if not TASK_ID.fullmatch(task_id):
         raise UserError("invalid_arguments", "Invalid arguments: task_id: not a Todoist task id")
     return task_id
+
+
+def outcome_unknown(reason: str) -> UserError:
+    return UserError(
+        "outcome_unknown",
+        f"Todoist did not confirm the change ({reason}); it may have been applied. Check the task "
+        "list (list_tasks or get_task) before calling again.",
+    )
 
 
 class TodoistClient:
@@ -86,22 +98,34 @@ class TodoistClient:
         self.rng = rng or random.Random()
 
     async def _send(self, method: str, path: str, **kw: Any) -> httpx.Response:
-        async def once() -> httpx.Response:
+        retry_all = method == "GET"  # a write is sent again only when it cannot have been applied
+
+        async def once(budget_s: float) -> httpx.Response:
+            timeout = max(min(TIMEOUT_S, budget_s), 0.001)
             try:
-                resp = await self._http.request(
-                    method,
-                    self._base + path,
-                    headers={"Authorization": f"Bearer {self._token}"},
-                    timeout=TIMEOUT_S,
-                    **kw,
-                )
-            except httpx.TimeoutException:
+                with anyio.fail_after(timeout):
+                    resp = await self._http.request(
+                        method,
+                        self._base + path,
+                        headers={"Authorization": f"Bearer {self._token}"},
+                        timeout=timeout,
+                        **kw,
+                    )
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                raise Retryable("connection failed") from None
+            except (httpx.TimeoutException, TimeoutError):
+                if not retry_all:
+                    raise outcome_unknown("timed out") from None
                 raise Retryable("timed out") from None
             except httpx.TransportError:
-                raise Retryable("connection failed") from None
+                if not retry_all:
+                    raise outcome_unknown("the connection broke") from None
+                raise Retryable("the connection broke") from None
             status = resp.status_code
             if status == 429 or status >= 500:
                 reason = "rate limited, HTTP 429" if status == 429 else f"HTTP {status}"
+                if status != 429 and not retry_all:
+                    raise outcome_unknown(reason)
                 raise Retryable(reason, parse_retry_after(resp.headers.get("Retry-After")))
             return resp
 
@@ -120,7 +144,7 @@ class TodoistClient:
         try:
             body = resp.json()
             value = body.get("error_tag") if isinstance(body, dict) else None
-            if isinstance(value, str) and ERROR_TAG.match(value):
+            if isinstance(value, str) and ERROR_TAG.fullmatch(value):
                 tag = f", {value}"
         except ValueError:
             pass

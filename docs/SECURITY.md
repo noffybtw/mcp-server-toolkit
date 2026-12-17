@@ -12,6 +12,7 @@ answers are not trusted to be honest. Each rule below has a test.
 | A forged, edited or reused cursor | the cursor is signed with a per-process key and bound to the filters | `invalid_cursor` | tests/unit/test_toolkit.py |
 | A Todoist id with a `tmp-` prefix, or with characters outside `[0-9A-Za-z_-]` | placeholder ids are not server ids (Todoist docs); no path tricks in the URL | `placeholder_id` / `invalid_arguments` | tests/contract/test_todoist_client.py |
 | Retrying forever on `429` / `5xx` | bounded attempts and one deadline; a long Retry-After gives up at once | `retry_later` | tests/unit/test_bad_samples.py (bad sample 3) |
+| Sending a Todoist write again after a read timeout, a broken connection or a `5xx` | the first request may have been applied: a duplicate task, or a recurring task closed twice | `outcome_unknown` | tests/contract/test_todoist_client.py |
 
 ## What a client never sees
 - No traceback, SQL text, file path or exception name: an unexpected failure becomes

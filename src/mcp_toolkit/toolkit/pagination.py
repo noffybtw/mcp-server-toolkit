@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from .errors import ToolFailure, UserError
+from .errors import UpstreamError, UserError
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
@@ -47,17 +47,21 @@ class CursorCodec:
     def __init__(self, key: bytes | None = None) -> None:
         self._key = key or os.urandom(32)
 
-    def _sign(self, payload: str) -> str:
-        return _b64(hmac.new(self._key, payload.encode(), hashlib.sha256).digest()[:16])
+    def _sign(self, payload: str) -> bytes:
+        return _b64(hmac.new(self._key, payload.encode(), hashlib.sha256).digest()[:16]).encode()
 
     def encode(self, position: int, scope: dict[str, Any]) -> str:
         payload = _b64(json.dumps({"p": position, "s": _scope_digest(scope)}).encode())
-        return f"{payload}.{self._sign(payload)}"
+        return f"{payload}.{self._sign(payload).decode()}"
 
     def decode(self, cursor: str, scope: dict[str, Any]) -> int:
-        payload, dot, sig = cursor.partition(".")
-        if not dot or not hmac.compare_digest(sig, self._sign(payload)):
-            raise invalid_cursor()
+        payload, dot, text = cursor.partition(".")
+        try:  # compared as bytes: any character a client sends is refused, not an internal error
+            sig = text.encode()
+            if not dot or not hmac.compare_digest(sig, self._sign(payload)):
+                raise invalid_cursor()
+        except UnicodeEncodeError:
+            raise invalid_cursor() from None
         try:
             data = json.loads(_unb64(payload))
             position = data["p"]
@@ -88,7 +92,7 @@ async def walk_pages(
         if page.next_cursor is None:
             return items
         if page.next_cursor in seen:
-            raise ToolFailure(
+            raise UpstreamError(
                 "upstream_loop", "The upstream service returned the same page cursor twice."
             )
         seen.add(page.next_cursor)

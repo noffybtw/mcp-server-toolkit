@@ -4,8 +4,8 @@
 A tool server for an AI assistant gets bad arguments, risky requests and a flaky upstream API. This
 toolkit gives tool authors input validation, clear errors that never leak internals, pagination,
 bounded upstream retry and a "confirm before a destructive action" rule. It ships a local tasks
-server (SQLite) and a Todoist server, both connectable to Claude Code or any MCP client over stdio,
-and a harness that lists and calls every tool through a real MCP client session.
+server (SQLite) and a Todoist server, both meant to connect to Claude Code or any MCP client over
+stdio (tested with the SDK's own client; live numbers: part two, not run yet), and a harness that lists and calls every tool through a real MCP client session.
 
 ## Architecture
 ```mermaid
@@ -49,7 +49,8 @@ this repo; the model is whatever client connects. Tool reference: [docs/TOOLS.md
 - CI: GitHub Actions, lint and tests, offline, no secrets
 
 ## Failure modes and limits
-- Nothing ran live yet: no Claude Code client was connected from this build. The live check (five scripted requests, two attempts each, a cap of ten counted CLI starts) is prepared and tested only against a fake `claude`; the MCP tool-name form in `--allowedTools`, whether `--strict-mcp-config` exposes exactly the one server, and whether the CLI passes the config's environment to the server are not verified live (docs/LIVE.md).
+- Nothing ran live yet: no Claude Code client was connected from this build. The live check (five scripted requests, two attempts each, a cap of ten counted CLI starts) is prepared and tested only against a fake `claude`. Not verified live (docs/LIVE.md): the MCP tool-name form in `--allowedTools`; whether `--strict-mcp-config` exposes exactly the one server; whether the CLI passes the config's environment to the server; that built-in tools are denied in print mode; whether `--tools ""` also hides MCP tools (if it does, the run stops after one start); that Claude Code reads `examples/.mcp.json` and expands `${VAR}` in it.
+- A Todoist create, close or delete that times out after sending, loses its connection or gets a server error is not sent again: it may have been applied, so the tool answers `outcome_unknown` and the caller checks the task list before calling again. Reads are retried.
 - The Todoist server is mocked only, never run against the live API: fixtures are docs-based (Todoist API v1 docs fetched 2026-12-17), not captured, with invented values. The docs do not say that task endpoints answer `429` or send a Retry-After; both are assumptions (docs/DECISIONS.md). A Retry-After is read as seconds only.
 - The lint is a pattern list, not a full defence: a reworded instruction passes, and it checks only these servers' own tools.
 - `confirm=true` shows that the model set the flag, not that a person agreed.
@@ -59,7 +60,7 @@ this repo; the model is whatever client connects. Tool reference: [docs/TOOLS.md
 - Tests ran on Linux with Python 3.12 only; CI and the pinned action SHAs were not run on a GitHub runner from this build.
 
 ## Run it
-`pip install -e . && python -m mcp_toolkit demo` (offline: the contract harness over the tasks server and over the Todoist server backed by an in-memory fake; prints every call and where the output went). Connect a client: copy [examples/.mcp.json](examples/.mcp.json) into a project, then `python -m mcp_toolkit tasks-server --db tasks.db` is what the client starts; the Todoist entry reads `TODOIST_API_TOKEN` from the environment. Regenerate the tool reference: `python -m mcp_toolkit tools-doc --write`.
+`pip install -e . && python -m mcp_toolkit demo` (offline: the contract harness over the tasks server and over the Todoist server backed by an in-memory fake; prints every call and where the output went). Connect a client (live numbers: part two, not run yet): copy [examples/.mcp.json](examples/.mcp.json) into a project, then `python -m mcp_toolkit tasks-server --db tasks.db` is what the client starts; the Todoist entry reads `TODOIST_API_TOKEN` from the environment. Regenerate the tool reference: `python -m mcp_toolkit tools-doc --write`.
 
 ## Stack
 - mcp - the protocol: low-level server, stdio transport, in-process client for the harness

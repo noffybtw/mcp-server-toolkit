@@ -33,8 +33,17 @@ local socket pair for its self-pipe, while every network socket stays blocked.
 ## Retry policy
 Three attempts, full jitter (uniform in zero to `min(8 s, 0.5 s * 2^n)`), a deadline of twenty
 seconds per tool call, a Retry-After above thirty seconds or past the deadline ends the call at once
-with `retry_later` instead of waiting. Retried: `429`, `5xx`, timeouts, connection errors. Not
-retried: every other `4xx`.
+with `retry_later` instead of waiting. The deadline bounds the call: each attempt gets the time left
+until it, and the Todoist client cuts its request timeout (fifteen seconds) to that time and cancels
+a request that runs past it. Not retried: every other `4xx`.
+
+Reads (`GET`) are retried on `429`, `5xx`, timeouts and connection errors. Writes (`POST` for create
+and close, `DELETE`) are retried only on `429` and on connect errors and connect timeouts, where
+the request never reached Todoist. After a read timeout, a broken connection or a `5xx` a write may
+have been applied: a second create makes a duplicate task, a second close moves a recurring task
+one more occurrence on, and the docs offer no request id that makes a retry safe (Todoist ignores
+`X-Request-Id`). Such a write ends with `outcome_unknown`, a user-fixable error that says the call
+may have been applied and to check the task list before calling again.
 
 ### Assumptions about Todoist (not in the saved docs)
 The Todoist API v1 docs saved on 2026-12-17 (tasks, pagination, request limits, authorization,
@@ -64,7 +73,17 @@ Each attempt of the live check starts from rows the command writes itself, so a 
 does not decide the next one. The outcome is read from the database and from the server's own audit
 file (tool name and outcome code per call): for "list" an unchanged database alone would also pass
 when the model did nothing, and for "refuse delete" the audit shows that the server, not the model,
-refused. A CLI-level failure stops the run, so a wrong flag uses one start, not ten.
+refused. A broken setup stops the run after the first attempt that shows it (a CLI-level failure,
+a non-empty `permission_denials`, or an audit file without a line, meaning the server was never
+called), so a wrong flag uses one start, not ten.
+
+The live command limits the model to the tasks server: `--tools ""` (no built-in tools),
+`--restricted` (user, project and local settings files ignored), `--strict-mcp-config` with the
+attempt's own config, `--disable-slash-commands` (no skills or commands), and a working directory
+under `/tmp`, outside every home directory, so no `CLAUDE.md` of a parent directory is read.
+`--safe-mode` is not used: by the help text it also disables MCP servers, so it would hide the
+tasks server. `--bare` is not used: it needs `ANTHROPIC_API_KEY`. Whether `--tools ""` also hides
+MCP tools is not known; if it does, the stop rule ends the run after one start (docs/LIVE.md).
 
 ## Module layout
 The card's modules are all there. Three more: `toolkit/registry.py` (the shared call path and the

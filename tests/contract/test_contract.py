@@ -102,6 +102,33 @@ def test_harness_flags_results_that_break_the_contract():
         assert result_problems(tool, result)[1], name
 
 
+@pytest.mark.parametrize(
+    ("rule", "message"),
+    [
+        ("traceback", "Traceback (most recent call last) in the handler"),
+        ("sql", "the query SELECT id FROM tasks did not run"),
+        ("sqlite", "SQLite could not open the database"),
+        ("file path", "could not open /srv/app/tasks.db"),
+        ("python exception", "a KeyError was raised"),
+    ],
+)
+def test_harness_flags_each_leak_rule_in_an_error_text(rule, message):
+    error = {"error": {"kind": "internal", "code": "x", "message": message}}
+    result = types.CallToolResult(
+        content=[types.TextContent(type="text", text=json.dumps(error))], is_error=True
+    )
+    assert f"error text holds a {rule}" in result_problems(None, result)[1]
+
+
+def test_harness_fails_a_call_with_the_wrong_outcome():
+    srv = ToolServer("s", version="0")
+    srv.add(ToolSpec("one", "One.", In, Out, lambda a: Out(n=1), True, False))
+    cases = [Case("one", {}), Case("one", {"x": 2}, "not_found")]
+    report = anyio.run(run_contract, srv, cases)
+    assert [r.passed for r in report.results] == [True, False] and not report.ok
+    assert "calls as expected: 1/2" in report.lines()[-1]
+
+
 def test_harness_flags_undeclared_and_unsafe_tool_schemas():
     bare = types.Tool(name="t", description="T.", input_schema={"type": "object"})
     problems = tool_problems(bare)

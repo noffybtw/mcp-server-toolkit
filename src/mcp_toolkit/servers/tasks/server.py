@@ -16,7 +16,10 @@ from .db import Task, TaskStore
 
 MAX_TITLE = 500
 
-TaskId = Annotated[int, Field(ge=1, description="Id of the task, as shown by list_tasks.")]
+TaskId = Annotated[
+    int,
+    Field(ge=1, le=2**63 - 1, strict=True, description="Id of the task, as shown by list_tasks."),
+]
 
 
 class TaskOut(ToolOutput):

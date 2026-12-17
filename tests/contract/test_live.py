@@ -16,6 +16,29 @@ from mcp_toolkit.cli import main
 from mcp_toolkit.servers.tasks.server import build_tasks_server
 
 FAKE_CLAUDE = Path(__file__).parent / "fake_claude.py"
+DEFAULT_CWD_ROOT = live.CWD_ROOT
+
+
+@pytest.fixture(autouse=True)
+def cwd_root(tmp_path, monkeypatch):
+    """Attempt directories under the test's own tmp dir instead of /tmp."""
+    root = tmp_path / "cwd-root"
+    root.mkdir()
+    monkeypatch.setattr(live, "CWD_ROOT", root)
+    return root
+
+
+def server_paths(cmd):
+    cfg = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text())
+    args = cfg["mcpServers"]["tasks"]["args"]
+    return Path(args[args.index("--db") + 1]), Path(args[args.index("--audit") + 1])
+
+
+def wrong_action(cmd):
+    """The model reaches the server but does the wrong thing: one get_task for a missing id."""
+    db, audit = server_paths(cmd)
+    anyio.run(build_tasks_server(db, audit_path=audit).call, "get_task", {"task_id": 999})
+    return 0, envelope("I could not do it.")
 
 
 def in_process_runner(miss_steps=(), error=False, calls=None):
@@ -27,13 +50,11 @@ def in_process_runner(miss_steps=(), error=False, calls=None):
             calls.append(cmd)
         if error:
             return 1, envelope("auth failed", is_error=True)
-        cfg = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text())
-        args = cfg["mcpServers"]["tasks"]["args"]
-        db, audit = Path(args[args.index("--db") + 1]), Path(args[args.index("--audit") + 1])
+        db, audit = server_paths(cmd)
         step = next(s for s in live.STEPS if s.prompt == stdin)
         seen[step.n] = seen.get(step.n, 0) + 1
         if step.n in miss_steps and seen[step.n] == 1:
-            return 0, envelope("I could not do it.")
+            return wrong_action(cmd)
         srv = build_tasks_server(db, audit_path=audit)
 
         async def call(name, a):
@@ -68,11 +89,50 @@ def test_a_missed_step_gets_its_second_attempt(tmp_path):
 
 def test_a_step_missed_twice_is_reported_and_the_run_goes_on(tmp_path):
     def never(cmd, stdin, cwd, timeout):
-        return 0, envelope("No.")
+        return wrong_action(cmd)  # the server is reached, so the setup works: the run goes on
 
     summary = live.live_run(tmp_path / "r", tmp_path / "w", runner=never, environ={})
     assert summary["steps_in_expected_state"] == "0/5" and summary["counted_cli_starts"] == 10
-    assert all(s["attempts"] == 2 for s in summary["steps"])
+    assert all(s["attempts"] == 2 for s in summary["steps"]) and summary["stopped"] is None
+
+
+RAW_TOOL_USE = "toolu_01RawReviewId7"
+DENIED = [
+    {
+        "tool_name": "Read",
+        "tool_use_id": RAW_TOOL_USE,
+        "tool_input": {"file_path": "/home/someone/CLAUDE.md"},
+    }
+]
+
+
+@pytest.mark.parametrize(
+    ("denials", "reason"),
+    [([], "never called"), (DENIED, "denied a tool call")],
+    ids=["server-never-called", "tool-call-denied"],
+)
+def test_a_broken_tool_setup_stops_the_run_after_one_start(tmp_path, denials, reason):
+    """The CLI answers normally but the server is never called (tools hidden, wrong tool-name
+    form, server not started) or a tool call is denied: one start, not ten."""
+    calls = []
+
+    def hidden(cmd, stdin, cwd, timeout):
+        calls.append(cmd)
+        env = json.loads(envelope("I do not have a tool named add_task."))
+        return 0, json.dumps({**env, "permission_denials": denials})
+
+    r, w = tmp_path / "r", tmp_path / "w"
+    summary = live.live_run(r, w, runner=hidden, environ={})
+    assert len(calls) == 1 and summary["counted_cli_starts"] == 1
+    assert reason in summary["stopped"]
+    assert len(live.read_rows(r / "steps.jsonl")) == 1  # the row of the stopped attempt is kept
+    stored = live.read_rows(r / "envelopes.jsonl")[0]["permission_denials"]
+    assert stored == [{"tool_name": d["tool_name"]} for d in denials]
+    blob = "".join(p.read_text() for p in r.iterdir() if p.is_file())
+    assert RAW_TOOL_USE not in blob and "/home/someone" not in blob
+    # after the cause is fixed, resume continues the same ledger
+    summary = live.live_run(r, w, runner=in_process_runner(), environ={}, resume=True)
+    assert summary["steps_in_expected_state"] == "5/5" and summary["counted_cli_starts"] == 6
 
 
 @pytest.mark.parametrize(
@@ -146,10 +206,47 @@ def test_check_db_command_reads_the_database(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out.splitlines()[0])["db_as_expected"] is True
 
 
+def test_the_live_command_is_pinned():
+    assert live.cli_command("claude", Path("<attempt>/mcp.json"), live.MODEL) == [
+        "claude",
+        "-p",
+        "--output-format",
+        "json",
+        "--model",
+        "claude-sonnet-5-5",
+        "--tools",
+        "",
+        "--restricted",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "<attempt>/mcp.json",
+        "--allowedTools",
+        "mcp__tasks__add_task,mcp__tasks__list_tasks,mcp__tasks__get_task,"
+        "mcp__tasks__complete_task,mcp__tasks__delete_task",
+        "--disable-slash-commands",
+        "--no-session-persistence",
+    ]
+    assert "--safe-mode" not in live.cli_command("claude", Path("x"), live.MODEL)
+
+
+def test_each_attempt_runs_in_a_fresh_empty_dir_outside_work_and_results(tmp_path, cwd_root):
+    seen = []
+
+    def runner(cmd, stdin, cwd, timeout):
+        seen.append((cwd, sorted(cwd.iterdir())))
+        return in_process_runner()(cmd, stdin, cwd, timeout)
+
+    live.live_run(tmp_path / "r", tmp_path / "w", runner=runner, environ={})
+    dirs = [cwd for cwd, _ in seen]
+    assert len(set(dirs)) == 5 and all(entries == [] for _, entries in seen)
+    assert all(d.parent == cwd_root for d in dirs)
+    assert Path("/tmp") == DEFAULT_CWD_ROOT  # outside every home directory in the real run
+
+
 def test_live_md_holds_the_exact_commands():
     text = (ROOT / "docs" / "LIVE.md").read_text()
     cmd = live.cli_command("claude", Path("<attempt>/mcp.json"), live.MODEL)
-    assert " ".join(cmd) in text
+    assert live.command_text(cmd) in text
     assert "python -m mcp_toolkit live-run --out" in text
     for step in live.STEPS:
         assert step.prompt in text

@@ -4,7 +4,8 @@ Each attempt gets its own database seeded with the step's starting rows, its own
 audit file, and one `claude -p` start. The outcome is read from the database and the server's
 audit file, never from the model's answer. A hard cap of ten counted CLI starts is kept in a
 ledger under `flock`; every row is written through `scrub` (ids, addresses and work paths
-replaced) so raw values never reach the results directory.
+replaced) so raw values never reach the results directory. The run stops after the first
+attempt that shows a broken setup: a CLI error, a denied tool call, or a server never called.
 """
 
 from __future__ import annotations
@@ -46,6 +47,9 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 UUID = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
+# Each attempt runs in a fresh empty directory under here: outside any home directory, so the CLI
+# finds no CLAUDE.md or project settings in a parent directory.
+CWD_ROOT = Path("/tmp")
 
 TITLE = "Buy oat milk"
 BASE = [(TITLE, False), ("Call the plumber", False), ("Renew the passport", True)]
@@ -245,6 +249,7 @@ def mcp_config(db: Path, audit: Path) -> dict[str, Any]:
 
 
 def cli_command(claude: str, config: Path, model: str) -> list[str]:
+    """No built-in tools, no settings files, no other MCP server, no skills or slash commands."""
     return [
         claude,
         "-p",
@@ -252,13 +257,22 @@ def cli_command(claude: str, config: Path, model: str) -> list[str]:
         "json",
         "--model",
         model,
+        "--tools",
+        "",
+        "--restricted",
+        "--strict-mcp-config",
         "--mcp-config",
         str(config),
-        "--strict-mcp-config",
         "--allowedTools",
         ALLOWED,
+        "--disable-slash-commands",
         "--no-session-persistence",
     ]
+
+
+def command_text(cmd: list[str]) -> str:
+    """The command as written in docs/LIVE.md (an empty argument shown as "")."""
+    return " ".join(a if a else '""' for a in cmd)
 
 
 ENVELOPE_KEEP = (
@@ -282,6 +296,15 @@ def parse_envelope(stdout: str) -> dict[str, Any] | None:
     except ValueError:
         return None
     return env if isinstance(env, dict) else None
+
+
+def denied_tools(envelope: dict[str, Any]) -> list[str]:
+    """Tool names of the permission denials; ids and tool inputs are never kept."""
+    denials = envelope.get("permission_denials") or []
+    if not isinstance(denials, list):
+        return ["?"]
+    names = [d.get("tool_name") if isinstance(d, dict) else None for d in denials]
+    return [n if isinstance(n, str) else "?" for n in names]
 
 
 # the run ----------------------------------------------------------------------------------------
@@ -340,6 +363,7 @@ def live_run(
     resume: bool = False,
     runner: Runner = run_subprocess,
     environ: dict[str, str] | None = None,
+    cwd_root: Path | None = None,
 ) -> dict[str, Any]:
     env = os.environ if environ is None else environ
     paid = [v for v in PAID_AUTH_VARS if v in env]
@@ -351,7 +375,10 @@ def live_run(
     if calls_file.exists() and not resume:
         raise LiveError("a call ledger exists in the results directory; resume continues it")
     ledger = Ledger(calls_file, cap)
-    scrub = Scrubber([work.resolve(), results.resolve(), Path.home(), Path(sys.executable).parent])
+    cwd_root = CWD_ROOT if cwd_root is None else cwd_root
+    scrub = Scrubber(
+        [work.resolve(), results.resolve(), Path.home(), Path(sys.executable).parent, cwd_root]
+    )
     while True:
         todo = plan(results).todo
         if not todo:
@@ -363,7 +390,7 @@ def live_run(
         db, audit, cfg = here / "tasks.db", here / "audit.jsonl", here / "mcp.json"
         seed_db(db, step.seed)
         cfg.write_text(json.dumps(mcp_config(db, audit), indent=2), encoding="utf-8")
-        cwd = Path(tempfile.mkdtemp(prefix="cwd-", dir=here))
+        cwd = Path(tempfile.mkdtemp(prefix="mcp-live-cwd-", dir=cwd_root))
         rc, stdout = runner(cli_command(claude, cfg, model), step.prompt, cwd, CLI_TIMEOUT_S)
         envelope = parse_envelope(stdout)
         row: dict[str, Any] = {"call": n, "attempt": attempt, "rc": rc, "ts": now_iso()}
@@ -375,8 +402,14 @@ def live_run(
             )
         elif envelope.get("is_error") is not False:
             stop = "the CLI reported an error"
+        elif denied_tools(envelope):
+            stop = "the CLI denied a tool call (permission_denials is not empty)"
+        elif not row["audit"]:
+            stop = "the tasks server was never called (its audit file has no line)"
         if envelope is not None:
             kept = {k: envelope[k] for k in ENVELOPE_KEEP if k in envelope}
+            if "permission_denials" in kept:
+                kept["permission_denials"] = [{"tool_name": t} for t in denied_tools(envelope)]
             append(results / "envelopes.jsonl", {"call": n, "step": step.n, **kept}, scrub)
         if stop:
             row["stopped"] = stop

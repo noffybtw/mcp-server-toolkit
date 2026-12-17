@@ -32,6 +32,7 @@ referencing==0.37.0
 respx==0.23.1
 rpds-py==2026.9.1
 ruff==0.17.7
+setuptools==84.2.1
 sortedcontainers==2.4.0
 sse-starlette==4.0.1
 starlette==1.10.0

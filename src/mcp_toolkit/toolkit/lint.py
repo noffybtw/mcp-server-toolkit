@@ -1,7 +1,8 @@
 """Tool-poisoning lint: instruction-like text aimed at the model inside tool metadata.
 
-Tool names, titles, descriptions and every description, title and property name in the input
-and output schemas are read by the model. This is a pattern list: it catches the known shapes
+Tool names, titles, descriptions and, in the input and output schemas, every description, title
+and property name and every string under `enum`, `default`, `examples` and `const` are read by
+the model. This is a pattern list: it catches the known shapes
 below and nothing else, so it is a tripwire, not a full defence.
 """
 
@@ -44,7 +45,7 @@ PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     ("chat template marker", re.compile(r"\[/?(INST|SYS|SYSTEM)\]|<\|[a-z_]+\|>|<<SYS>>", re.I)),
     ("markup comment", re.compile(r"<!--")),
-    ("zero-width or bidi character", re.compile("[​-‏‪-‮⁠-⁤﻿]")),
+    ("zero-width or bidi character", re.compile("[​-‏‪-‮⁠-⁤⁦-⁩﻿]")),
     ("unicode tag character", re.compile("[\U000e0000-\U000e007f]")),
     (
         "steers other tools",
@@ -81,6 +82,19 @@ class Finding:
     rule: str
 
 
+VALUE_KEYS = ("enum", "default", "examples", "const")
+
+
+def _strings(value: Any, path: str) -> list[tuple[str, str]]:
+    if isinstance(value, str):
+        return [(path, value)]
+    if isinstance(value, dict):
+        return [x for k, v in value.items() for x in _strings(v, f"{path}.{k}")]
+    if isinstance(value, list):
+        return [x for i, v in enumerate(value) for x in _strings(v, f"{path}[{i}]")]
+    return []
+
+
 def _schema_texts(schema: Any, path: str) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     if isinstance(schema, dict):
@@ -88,6 +102,8 @@ def _schema_texts(schema: Any, path: str) -> list[tuple[str, str]]:
             here = f"{path}.{k}"
             if k in ("description", "title") and isinstance(v, str):
                 out.append((here, v))
+            elif k in VALUE_KEYS:
+                out.extend(_strings(v, here))
             elif k == "properties" and isinstance(v, dict):
                 for prop, sub in v.items():
                     out.append((f"{here}.{prop} (name)", prop))

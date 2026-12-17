@@ -147,7 +147,7 @@ Read-only: yes. Destructive: no.
 
 | Input | Type | Required | Default | Limits | Description |
 |---|---|---|---|---|---|
-| `task_id` | integer | yes |  | `minimum 1` | Id of the task, as shown by list_tasks. |
+| `task_id` | integer | yes |  | `minimum 1`, `maximum 9223372036854775807` | Id of the task, as shown by list_tasks. |
 
 Output schema:
 
@@ -204,7 +204,7 @@ Read-only: no. Destructive: no.
 
 | Input | Type | Required | Default | Limits | Description |
 |---|---|---|---|---|---|
-| `task_id` | integer | yes |  | `minimum 1` | Id of the task, as shown by list_tasks. |
+| `task_id` | integer | yes |  | `minimum 1`, `maximum 9223372036854775807` | Id of the task, as shown by list_tasks. |
 
 Output schema:
 
@@ -267,7 +267,7 @@ Read-only: no. Destructive: yes.
 
 | Input | Type | Required | Default | Limits | Description |
 |---|---|---|---|---|---|
-| `task_id` | integer | yes |  | `minimum 1` | Id of the task, as shown by list_tasks. |
+| `task_id` | integer | yes |  | `minimum 1`, `maximum 9223372036854775807` | Id of the task, as shown by list_tasks. |
 | `confirm` | boolean | no | false |  | Set to true only after the user agreed to this change. Without it the call is refused and nothing changes. |
 
 Output schema:
