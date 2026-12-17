@@ -389,3 +389,19 @@ def test_lint_flags_bidi_isolates(code):
         name="t", description=f"Adds a task.{chr(code)}", input_schema={"type": "object"}
     )
     assert "zero-width or bidi character" in {f.rule for f in lint_tool(tool)}
+
+
+@pytest.mark.parametrize(
+    "task_id", [2**63, True, "2"], ids=["above-sqlite-range", "bool", "string"]
+)
+@pytest.mark.parametrize("tool", ["get_task", "complete_task", "delete_task"])
+def test_task_ids_outside_the_sqlite_range_or_not_integers_are_user_fixable(tasks, tool, task_id):
+    call(tasks, "add_task", {"title": "one"})
+    call(tasks, "add_task", {"title": "two"})
+    args = {"task_id": task_id, "confirm": True} if tool == "delete_task" else {"task_id": task_id}
+    assert error_code(call(tasks, tool, args)) == "invalid_arguments"
+    listed = body(call(tasks, "list_tasks", {"status": "all"}))["tasks"]
+    assert [(t["id"], t["title"], t["done"]) for t in listed] == [
+        (1, "one", False),
+        (2, "two", False),
+    ]
