@@ -1,0 +1,6 @@
+{
+  "origin": "docs-based (Todoist API v1 docs fetched 2026-12-17), not captured",
+  "shape": "error body shape from the Invalid Limit Value example (pagination.md)",
+  "source": "https://developer.todoist.com/api/v1/",
+  "values": "invented"
+}

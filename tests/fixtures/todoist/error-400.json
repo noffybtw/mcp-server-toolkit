@@ -1,0 +1,10 @@
+{
+  "error": "Invalid argument value",
+  "error_code": 20,
+  "error_extra": {
+    "argument": "limit",
+    "expected": "Input should be less than or equal to 200"
+  },
+  "error_tag": "INVALID_ARGUMENT_VALUE",
+  "http_code": 400
+}

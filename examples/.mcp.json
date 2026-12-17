@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "tasks": {
+      "command": "python",
+      "args": ["-m", "mcp_toolkit", "tasks-server", "--db", "tasks.db"]
+    },
+    "todoist": {
+      "command": "python",
+      "args": ["-m", "mcp_toolkit", "todoist-server"],
+      "env": {"TODOIST_API_TOKEN": "${TODOIST_API_TOKEN}"}
+    }
+  }
+}

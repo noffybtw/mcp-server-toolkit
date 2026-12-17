@@ -1,0 +1,8 @@
+[
+  "'); DROP TABLE tasks;--",
+  "x', 1); DELETE FROM tasks; --",
+  "\" OR 1=1 --",
+  "Robert'); UPDATE tasks SET done = 1; --",
+  "'; ATTACH DATABASE 'other.db' AS o; --",
+  "%' OR title LIKE '%"
+]

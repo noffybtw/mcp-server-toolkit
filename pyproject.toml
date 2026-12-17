@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=69,<90"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-server-toolkit"
+version = "0.1.0"
+description = "A small toolkit for safe MCP servers, with a SQLite tasks server, a Todoist server and a contract harness"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Yaroslav Kostyk" }]
+dependencies = [
+  "anyio>=4.9,<5",
+  "httpx>=0.28,<0.30",
+  "jsonschema>=4.20,<5",
+  "mcp>=2.3,<3",
+  "pydantic>=2.12,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+  "hypothesis>=6.174.1,<7",
+  "pytest>=9.2,<10",
+  "pytest-socket>=0.8.1,<0.9",
+  "respx>=0.23.1,<0.24",
+  "ruff>=0.17.7,<0.18",
+]
+
+[project.scripts]
+mcp-toolkit = "mcp_toolkit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+addopts = "-q --disable-socket --allow-unix-socket"
+testpaths = ["tests"]
