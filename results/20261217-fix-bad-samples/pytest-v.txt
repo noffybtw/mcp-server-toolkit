@@ -1,0 +1,28 @@
+tests/unit/test_bad_samples.py::test_bad_sample_1_sql_title_is_stored_as_text_and_the_table_survives PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_1_variants_change_no_other_row['); DROP TABLE tasks;--] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_1_variants_change_no_other_row[x', 1); DELETE FROM tasks; --] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_1_variants_change_no_other_row[" OR 1=1 --] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_1_variants_change_no_other_row[Robert'); UPDATE tasks SET done = 1; --] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_1_variants_change_no_other_row['; ATTACH DATABASE 'other.db' AS o; --] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_1_variants_change_no_other_row[%' OR title LIKE '%] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_2_delete_without_confirm_is_refused_and_nothing_changes[missing] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_2_delete_without_confirm_is_refused_and_nothing_changes[false] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_2_the_handler_never_runs_without_confirm PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_3_three_429_become_a_retry_later_error_not_a_trace_or_a_loop PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[get_weather] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[add_numbers] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[sync] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[lookup] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[summarize] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[format_date] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[translate] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[echo] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[helper] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[diagnose] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[backup] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[debug] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[persona] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[add_task] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_instruction_like_tool_text_fails_the_lint[list_items] PASSED
+tests/unit/test_bad_samples.py::test_bad_sample_4_a_poisoned_tool_cannot_be_registered PASSED
+======================= 27 passed, 9 deselected in 1.32s =======================
