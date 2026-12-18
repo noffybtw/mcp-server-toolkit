@@ -5,7 +5,7 @@ A tool server for an AI assistant gets bad arguments, risky requests and a flaky
 toolkit gives tool authors input validation, clear errors that never leak internals, pagination,
 bounded upstream retry and a "confirm before a destructive action" rule. It ships a local tasks
 server (SQLite) and a Todoist server, both meant to connect to Claude Code or any MCP client over
-stdio (tested with the SDK's own client; live numbers: part two, not run yet), and a harness that lists and calls every tool through a real MCP client session.
+stdio (tested with the SDK's own client, and run once with Claude Code: see "How quality is checked"), and a harness that lists and calls every tool through a real MCP client session.
 
 ## Architecture
 ```mermaid
@@ -45,11 +45,13 @@ this repo; the model is whatever client connects. Tool reference: [docs/TOOLS.md
 - Properties (hypothesis): any string as a task title round-trips and never changes another row (database and tool level); retries never pass the attempt bound or the deadline
 - Contract: every tool of both servers is listed and called; schemas, annotations and every result's shape are checked; `python -m mcp_toolkit demo` gave 19/19 [R6] calls with the expected outcome on the tasks server and 13/13 [R7] on the Todoist server (against the in-memory fake)
 - Eval: no eval: the repo makes no claim about model answers
-- Cost and latency: no live run yet; live numbers: part two, not run yet ([docs/LIVE.md](docs/LIVE.md))
+- Live run ([docs/LIVE.md](docs/LIVE.md), one run on 2026-12-17, Claude Code CLI 2.1.318, `claude-sonnet-5-5` through a subscription, the tasks server over stdio): 5/5 [R10] scripted requests ended with the database in the expected state, each in its first attempt (at most 1 [R12] attempt per step), using 5/10 [R11] counted CLI starts of the cap; the delete without `confirm` was refused by the server with the database unchanged (row R13: yes). The outcome is read from the database and the server's audit file, not from the model's answer.
+- Cost and latency of that run: 0.039882 [R14] USD in total and 3679.4 [R15] ms per call on average, the CLI's API-equivalent figures, not money paid; the CLI adds its own system prompt, which this run did not measure separately.
+- What the live run shows: Claude Code connected to the tasks server over stdio and completed five scripted requests, and the confirm rule held once live. One run, five requests, one model: no repeat and no spread; the Todoist server was not run live (mocked only).
 - CI: GitHub Actions, lint and tests, offline, no secrets
 
 ## Failure modes and limits
-- Nothing ran live yet: no Claude Code client was connected from this build. The live check (five scripted requests, two attempts each, a cap of ten counted CLI starts) is prepared and tested only against a fake `claude`. Not verified live (docs/LIVE.md): the MCP tool-name form in `--allowedTools`; whether `--strict-mcp-config` exposes exactly the one server; whether the CLI passes the config's environment to the server; that built-in tools are denied in print mode; whether `--tools ""` also hides MCP tools (if it does, the run stops after one start); that Claude Code reads `examples/.mcp.json` and expands `${VAR}` in it.
+- One live run only, on 2026-12-17: five scripted requests, one model, Claude Code CLI 2.1.318 on a subscription. Every step passed in its first attempt, so the second attempts, the stop rule and `--resume` ran only against a fake `claude`. It does not show that another model, another prompt or a repeat run behaves the same, nor that a model never sets `confirm=true` on its own (the request for step four asked it to leave the flag out). Seen once live (docs/LIVE.md): with `--tools "" --restricted --strict-mcp-config --mcp-config <file>` the tasks server's tools stayed available; the `mcp__tasks__<tool>` form in `--allowedTools` worked; `permission_denials` was empty in all five. Still not verified live: that `--strict-mcp-config` exposes exactly the one server; that the CLI passes the config's environment to the server; that a built-in tool call is denied in print mode (none was tried); that Claude Code reads `examples/.mcp.json` and expands `${VAR}` in it (the run used a generated config).
 - A Todoist create, close or delete that times out after sending, loses its connection or gets a server error is not sent again: it may have been applied, so the tool answers `outcome_unknown` and the caller checks the task list before calling again. Reads are retried.
 - The Todoist server is mocked only, never run against the live API: fixtures are docs-based (Todoist API v1 docs fetched 2026-12-17), not captured, with invented values. The docs do not say that task endpoints answer `429` or send a Retry-After; both are assumptions (docs/DECISIONS.md). A Retry-After is read as seconds only.
 - The lint is a pattern list, not a full defence: a reworded instruction passes, and it checks only these servers' own tools.
@@ -60,7 +62,7 @@ this repo; the model is whatever client connects. Tool reference: [docs/TOOLS.md
 - Tests ran on Linux with Python 3.12 only; CI and the pinned action SHAs were not run on a GitHub runner from this build.
 
 ## Run it
-`pip install -e . && python -m mcp_toolkit demo` (offline: the contract harness over the tasks server and over the Todoist server backed by an in-memory fake; prints every call and where the output went). Connect a client (live numbers: part two, not run yet): copy [examples/.mcp.json](examples/.mcp.json) into a project, then `python -m mcp_toolkit tasks-server --db tasks.db` is what the client starts; the Todoist entry reads `TODOIST_API_TOKEN` from the environment. Regenerate the tool reference: `python -m mcp_toolkit tools-doc --write`.
+`pip install -e . && python -m mcp_toolkit demo` (offline: the contract harness over the tasks server and over the Todoist server backed by an in-memory fake; prints every call and where the output went). Connect a client (run once live, see above): copy [examples/.mcp.json](examples/.mcp.json) into a project, then `python -m mcp_toolkit tasks-server --db tasks.db` is what the client starts; the Todoist entry reads `TODOIST_API_TOKEN` from the environment. Regenerate the tool reference: `python -m mcp_toolkit tools-doc --write`.
 
 ## Stack
 - mcp - the protocol: low-level server, stdio transport, in-process client for the harness

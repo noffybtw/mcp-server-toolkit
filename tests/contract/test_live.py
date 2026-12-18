@@ -250,7 +250,9 @@ def test_live_md_holds_the_exact_commands():
     assert "python -m mcp_toolkit live-run --out" in text
     for step in live.STEPS:
         assert step.prompt in text
-    assert "not verified live" in text and "not run yet" in text
+    assert text.startswith("# Live check (part two) - run on 2026-12-17")
+    assert "not verified live" in text and "Seen once live" in text and "What happened" in text
+    assert "not run yet" not in text
 
 
 def test_end_to_end_with_a_fake_claude_over_real_stdio(tmp_path, monkeypatch):

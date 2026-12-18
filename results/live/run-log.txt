@@ -1,0 +1,98 @@
+Live run of docs/LIVE.md on 2026-12-17: command output of the job log (run_live.sh, mcp/live/run_live.sh).
+All times (the `=== HH:MM:SS` stamp) are UTC; the host clock was one hour ahead. The run started at 23:10:08 UTC.
+Line cut: run_live.sh prints its `===` command line through `cut -c1-200`, and the job log kept that line at 200
+characters, so the live-run command line below ends in the middle of its last option (`--mode`). The complete
+option, from run_live.sh, is `--model claude-sonnet-5-5`; nothing else follows it in a first run. No other line
+here was cut (the longest other kept line is 88 characters).
+Paths: the live command line and the grep lines held host paths. `--out <host results dir>` is written as
+`--out results/live` (where the committed files are), `--work <host work dir>` as `--work <work dir, not committed>`,
+and the grep lines name `results/live`. Nothing else in the kept lines was changed.
+Left out (not copied anywhere): the line naming the login used (it holds no secret), the clone / work / results
+line (host paths), the git line (it printed the commit, 04f394b), the pip line, the lines naming the python and
+claude paths, and the final DONE line. Not committed and not imported: run.lock (an empty lock file) and the
+work directory (per-attempt databases, MCP configs with host paths and audit files); what they showed is in
+steps.jsonl (db_rows, audit, expected_state for each step).
+Code that ran: 04f394b, Claude Code CLI 2.1.318, model claude-sonnet-5-5, subscription login (not the paid API).
+------------------------------------------------------------------------
+=== 23:10:08 python -m mcp_toolkit live-run --out results/live --work <work dir, not committed> --cap 10 --mode
+{
+  "steps_in_expected_state": "5/5",
+  "counted_cli_starts": 5,
+  "cap": 10,
+  "steps": [
+    {
+      "step": 1,
+      "name": "create",
+      "attempts": 1,
+      "expected_state": true
+    },
+    {
+      "step": 2,
+      "name": "list",
+      "attempts": 1,
+      "expected_state": true
+    },
+    {
+      "step": 3,
+      "name": "complete",
+      "attempts": 1,
+      "expected_state": true
+    },
+    {
+      "step": 4,
+      "name": "refuse delete without confirm",
+      "attempts": 1,
+      "expected_state": true
+    },
+    {
+      "step": 5,
+      "name": "delete with confirm",
+      "attempts": 1,
+      "expected_state": true
+    }
+  ],
+  "stopped": null
+}
+=== rc=0 calls=5
+=== e-mail left in results/live (expect none):
+=== grep rc=1 (1 = none)
+=== raw uuid left in results/live (expect none):
+=== grep rc=1 (1 = none)
+{
+  "cap": 10,
+  "counted_cli_starts": 5,
+  "steps": [
+    {
+      "attempts": 1,
+      "expected_state": true,
+      "name": "create",
+      "step": 1
+    },
+    {
+      "attempts": 1,
+      "expected_state": true,
+      "name": "list",
+      "step": 2
+    },
+    {
+      "attempts": 1,
+      "expected_state": true,
+      "name": "complete",
+      "step": 3
+    },
+    {
+      "attempts": 1,
+      "expected_state": true,
+      "name": "refuse delete without confirm",
+      "step": 4
+    },
+    {
+      "attempts": 1,
+      "expected_state": true,
+      "name": "delete with confirm",
+      "step": 5
+    }
+  ],
+  "steps_in_expected_state": "5/5",
+  "stopped": null
+}

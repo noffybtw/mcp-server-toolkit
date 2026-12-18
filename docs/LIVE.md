@@ -1,9 +1,9 @@
-# Live check (part two) - plan, not run yet
+# Live check (part two) - run on 2026-12-17
 
 Claude Code connected to the tasks server over stdio, five scripted requests, two attempts allowed
-per request, a hard cap of ten counted `claude` starts. Nothing below has run yet: the commands are
-tested as written against a fake `claude` (tests/contract/test_live.py), which reads the MCP config,
-starts the tasks server over real stdio and calls its tools.
+per request, a hard cap of ten counted `claude` starts. It ran once, on 2026-12-17 (see "What happened" at
+the end); the commands are also tested as written against a fake `claude` (tests/contract/test_live.py),
+which reads the MCP config, starts the tasks server over real stdio and calls its tools.
 
 ## Command
 Run from a fresh clone, Claude Code logged in through a subscription. The command refuses to start
@@ -77,13 +77,43 @@ passport" (done). Each attempt starts from these rows, written by the command, n
   places. Of each permission denial only `tool_name` is stored (no tool-use id, no tool input).
   Databases, MCP configs and audit files (with real paths) stay in the work directory.
 
-## Not verified live
-- The tool-name form `mcp__tasks__<tool>` in `--allowedTools` and the comma-separated list: taken
-  from the Claude Code naming of MCP tools, not from the SDK wheel; not verified live.
-- That `--strict-mcp-config` with `--mcp-config <file>` exposes exactly this one server, and that
-  the CLI passes the config's `env` to the server process: not verified live.
-- Whether `--tools ""` also hides MCP tools is not known: the help text speaks of the built-in
-  set. If it hides them, the model never reaches the tasks server, and the stop rule above ends the
-  run after one start.
+## Seen once live, and not verified live
+Seen once live (the run of 2026-12-17, one run, five requests):
+- `--tools ""` did not hide the MCP tools: with `--tools "" --restricted --strict-mcp-config --mcp-config <file>`
+  the tasks server's tools stayed available (every step's audit file has lines from the server).
+- The tool-name form `mcp__tasks__<tool>` in `--allowedTools`, comma-separated, worked: the five tools
+  ran without a prompt.
+- `permission_denials` was empty in all five envelopes, so no built-in tool call was denied; no built-in
+  tool shows up in a denial. This is all the run shows about built-in tools (see below).
+
+Not verified live:
+- That `--strict-mcp-config` with `--mcp-config <file>` exposes exactly this one server (the run shows
+  that the tasks server was reachable, not that no other server was), and that the CLI passes the
+  config's `env` to the server process: not verified live.
+- That Claude Code reads `examples/.mcp.json` and expands `${VAR}` in it: the run used a generated config.
 - That a call to a tool outside `--allowedTools` is denied in print mode and shows up in
-  `permission_denials`: not verified live.
+  `permission_denials`: not verified live (no such call was made).
+- The second attempt of a step, the stop rule and `--resume`: no step missed, so they never ran live.
+
+## What happened
+Run on 2026-12-17 from 23:10:08 UTC with `mcp/live/run_live.sh` on the code of commit 04f394b, in a fresh
+`git clone --no-local` of it, Claude Code CLI 2.1.318 (`claude-sonnet-5-5`) logged in through a subscription; none
+of the five paid-auth variables was set. The command output is results/live/run-log.txt, the four data files are
+next to it, the numbers are rows R10 to R15 of docs/RESULTS.md (copied from those files by a script).
+- Steps in the expected state: 5/5 (R10). Counted CLI starts: 5/10 of the cap (R11); the run
+  was not stopped. No step needed its second attempt: the most attempts of any step was 1 (R12).
+- Step 4, delete without `confirm`: the server's audit shows `delete_task:confirmation_required` and the database
+  kept all three rows (R13: yes). The model's answer quoted the server's refusal; the result is read
+  from the audit and the database, not from that answer.
+- Steps 3, 4 and 5 each show a `list_tasks` call before the action in their audit: the model looked up the id first.
+- Cost: 0.039882 USD in total (R14), the sum of `total_cost_usd` over the five envelopes. It is the
+  API-equivalent figure the CLI reports on a subscription, not money paid.
+- Duration: 3679.4 ms per call on average (R15), `duration_ms` of the five envelopes.
+- `permission_denials` was empty in all five envelopes.
+
+What it shows: Claude Code connected to the tasks server over stdio and completed five scripted requests, and the
+confirm rule held once live. What it does not show: one run, five requests, one model; no repeat, no spread, no
+other model or prompt. Step 4's request asked the model to leave the flag out, so it shows that the server refuses
+and that the model passes the refusal on, not that a model would never set `confirm` by itself. The Todoist server
+was not run live (mocked only). The work directory of the run (databases, MCP configs, audit files, with host
+paths) is not committed; its outcomes are in results/live/steps.jsonl.

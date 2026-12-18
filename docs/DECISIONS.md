@@ -83,7 +83,20 @@ attempt's own config, `--disable-slash-commands` (no skills or commands), and a 
 under `/tmp`, outside every home directory, so no `CLAUDE.md` of a parent directory is read.
 `--safe-mode` is not used: by the help text it also disables MCP servers, so it would hide the
 tasks server. `--bare` is not used: it needs `ANTHROPIC_API_KEY`. Whether `--tools ""` also hides
-MCP tools is not known; if it does, the stop rule ends the run after one start (docs/LIVE.md).
+MCP tools was not known before the run; in the run of 2026-12-17 it did not (docs/LIVE.md).
+
+## What the live run reads, and what one run can show
+The outcome of a live step is read from the database and the tasks server's audit file, not from the model's
+answer. An answer is free text: a model can say it deleted a task that is still there, or describe a refusal it
+never got. The database says what the server stored, and the audit says which tool the server was asked for and with
+what outcome code, so "the server, not the model, refused the delete" is a line in a file. The model's answer is
+stored in results/live/envelopes.jsonl for reading, not used for the count. The run of 2026-12-17 had five requests,
+one model and one run: it can show that the setup works once (Claude Code started the server over stdio, the tool names and
+flags worked, five requests ended in the expected state, the confirm rule refused once). It cannot show how often
+that happens (no repeat, no spread), that another model or prompt behaves the same, that a model never sets
+`confirm` by itself (the step-four request asked it to leave the flag out), or anything about the Todoist server,
+which only ran against mocked HTTP. Because every step passed in its first attempt, the second-attempt path and the
+stop rule were not exercised live either.
 
 ## Module layout
 The card's modules are all there. Three more: `toolkit/registry.py` (the shared call path and the

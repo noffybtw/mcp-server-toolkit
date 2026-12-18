@@ -1,0 +1,38 @@
+{
+  "cap": 10,
+  "counted_cli_starts": 5,
+  "steps": [
+    {
+      "attempts": 1,
+      "expected_state": true,
+      "name": "create",
+      "step": 1
+    },
+    {
+      "attempts": 1,
+      "expected_state": true,
+      "name": "list",
+      "step": 2
+    },
+    {
+      "attempts": 1,
+      "expected_state": true,
+      "name": "complete",
+      "step": 3
+    },
+    {
+      "attempts": 1,
+      "expected_state": true,
+      "name": "refuse delete without confirm",
+      "step": 4
+    },
+    {
+      "attempts": 1,
+      "expected_state": true,
+      "name": "delete with confirm",
+      "step": 5
+    }
+  ],
+  "steps_in_expected_state": "5/5",
+  "stopped": null
+}
