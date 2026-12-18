@@ -18,6 +18,7 @@ Every number in README.md comes from a row below. Raw output of each run is in r
 | R13 | live run, step four: delete without confirm refused by the server (audit `delete_task:confirmation_required`) and the database unchanged | yes | yes/no | `python -m mcp_toolkit live-run --out results/live --work <work dir, not committed> --cap 10 --model claude-sonnet-5-5` | 2026-12-17 | E2 | 04f394b | results/live/steps.jsonl |
 | R14 | live run: total cost, sum of `total_cost_usd` of the five envelopes | 0.039882 | USD, API-equivalent figure reported by the CLI; not money paid | `python -m mcp_toolkit live-run --out results/live --work <work dir, not committed> --cap 10 --model claude-sonnet-5-5` | 2026-12-17 | E2 | 04f394b | results/live/envelopes.jsonl |
 | R15 | live run: mean duration per call, `duration_ms` of the five envelopes | 3679.4 | ms | `python -m mcp_toolkit live-run --out results/live --work <work dir, not committed> --cap 10 --model claude-sonnet-5-5` | 2026-12-17 | E2 | 04f394b | results/live/envelopes.jsonl |
+| R16 | tests passed | 198 | tests | `pytest -p no:cacheprovider` | 2026-12-18 | E1 | d6e787b | results/20261218-live-tests/pytest.txt |
 
 All four rows ran in a fresh `git clone --no-local` of the code commit, as a separate sandbox user, in a venv
 installed offline from a local wheel directory. R2 and R3 are offline: no LLM, no network, the Todoist server talks
@@ -26,6 +27,8 @@ R5 to R8 are the same four commands, run the same way on the commit that fixed t
 R1 to R4 stay as the record of the first code commit.
 R9 is the test count again, on the commit that added the task-id tests (c6cb17e): the
 same command, run the same way; the code under test is that of 4ff6773.
+R16 is the test count again, on the commit that imported the live run (d6e787b, which added the live-result tests): the
+same command, run the same way in a fresh `git clone --no-local` of that commit; the code under test is that of 4ff6773.
 
 R10 to R15 are the live run of docs/LIVE.md (part two): one run on 2026-12-17 from 23:10:08 UTC, on the code of commit
 04f394b, in a fresh `git clone --no-local` of it (R1 to R9 are unchanged). Its four data files were copied unchanged
