@@ -251,7 +251,9 @@ def test_live_md_holds_the_exact_commands():
     for step in live.STEPS:
         assert step.prompt in text
     assert text.startswith("# Live check (part two) - run on 2026-12-17")
-    assert "not verified live" in text and "Seen once live" in text and "What happened" in text
+    assert (
+        "not verified live" in text and "Seen once live" in text and "\n## What happened\n" in text
+    )
     assert "not run yet" not in text
 
 
